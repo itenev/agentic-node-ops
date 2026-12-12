@@ -28,7 +28,9 @@ def _write_jsonl(path, alerts):
             f.write(json.dumps(alert) + "\n")
 
 
-def _make_alert(alert_id, alert_type="client_crash", severity="high", host="validator-01"):
+def _make_alert(
+    alert_id, alert_type="client_crash", severity="high", host="validator-01"
+):
     return {
         "id": alert_id,
         "alert_type": alert_type,
@@ -42,8 +44,14 @@ def _make_alert(alert_id, alert_type="client_crash", severity="high", host="vali
 
 def _patch_paths(tmpdir):
     return (
-        patch("agentic_node_ops.processor.ALERTS_JSONL_PATH", os.path.join(tmpdir, "alerts.jsonl")),
-        patch("agentic_node_ops.processor.ALERT_OFFSET_PATH", os.path.join(tmpdir, "offset.txt")),
+        patch(
+            "agentic_node_ops.processor.ALERTS_JSONL_PATH",
+            os.path.join(tmpdir, "alerts.jsonl"),
+        ),
+        patch(
+            "agentic_node_ops.processor.ALERT_OFFSET_PATH",
+            os.path.join(tmpdir, "offset.txt"),
+        ),
         patch("agentic_node_ops.processor.RUNBOOKS_DIR", REPO_RUNBOOKS),
     )
 
@@ -82,8 +90,13 @@ async def test_matched_runbook_creates_proposal(tmp_path):
     captured = []
 
     p_jsonl, p_offset, p_runbooks = _patch_paths(str(tmp_path))
-    with p_jsonl, p_offset, p_runbooks, patch(
-        "agentic_node_ops.processor.run_diagnostics", return_value=_diag_results()
+    with (
+        p_jsonl,
+        p_offset,
+        p_runbooks,
+        patch(
+            "agentic_node_ops.processor.run_diagnostics", return_value=_diag_results()
+        ),
     ):
         db = Database(db_path=str(db_path))
         dispatcher = _mock_dispatcher(captured)
@@ -119,13 +132,18 @@ async def test_matched_runbook_creates_proposal(tmp_path):
 async def test_unmatched_runbook_creates_no_proposal(tmp_path):
     """Unmatched alert type -> no proposal, runbook_used stays NULL."""
     jsonl_path = tmp_path / "alerts.jsonl"
-    _write_jsonl(jsonl_path, [_make_alert("evt_rb_none", alert_type="totally_unknown_type")])
+    _write_jsonl(
+        jsonl_path, [_make_alert("evt_rb_none", alert_type="totally_unknown_type")]
+    )
     captured = []
 
     p_jsonl, p_offset, p_runbooks = _patch_paths(str(tmp_path))
-    with p_jsonl, p_offset, p_runbooks, patch(
-        "agentic_node_ops.processor.run_diagnostics"
-    ) as mock_diag:
+    with (
+        p_jsonl,
+        p_offset,
+        p_runbooks,
+        patch("agentic_node_ops.processor.run_diagnostics") as mock_diag,
+    ):
         db = Database(db_path=str(tmp_path / "incidents.db"))
         dispatcher = _mock_dispatcher(captured)
 
@@ -154,8 +172,13 @@ async def test_approved_proposal_executes_and_records_outcome(tmp_path):
     captured = []
 
     p_jsonl, p_offset, p_runbooks = _patch_paths(str(tmp_path))
-    with p_jsonl, p_offset, p_runbooks, patch(
-        "agentic_node_ops.processor.run_diagnostics", return_value=_diag_results()
+    with (
+        p_jsonl,
+        p_offset,
+        p_runbooks,
+        patch(
+            "agentic_node_ops.processor.run_diagnostics", return_value=_diag_results()
+        ),
     ):
         db = Database(db_path=str(db_path))
         dispatcher = _mock_dispatcher(captured)
@@ -203,14 +226,18 @@ async def test_privileged_approved_proposal_blocked_by_unlock(tmp_path):
     """Approved TIER 3 privileged action -> executor unlock check blocks it, never executed raw."""
     jsonl_path = tmp_path / "alerts.jsonl"
     _write_jsonl(
-        jsonl_path, [_make_alert("evt_rb_priv", alert_type="consensus_desync", severity="high")]
+        jsonl_path,
+        [_make_alert("evt_rb_priv", alert_type="consensus_desync", severity="high")],
     )
     db_path = tmp_path / "incidents.db"
     captured = []
 
     p_jsonl, p_offset, p_runbooks = _patch_paths(str(tmp_path))
-    with p_jsonl, p_offset, p_runbooks, patch(
-        "agentic_node_ops.processor.run_diagnostics", return_value=[]
+    with (
+        p_jsonl,
+        p_offset,
+        p_runbooks,
+        patch("agentic_node_ops.processor.run_diagnostics", return_value=[]),
     ):
         db = Database(db_path=str(db_path))
         dispatcher = _mock_dispatcher(captured)
@@ -228,7 +255,10 @@ async def test_privileged_approved_proposal_blocked_by_unlock(tmp_path):
         count = await process_alerts_async(db=db, dispatcher=dispatcher)
 
     assert count == 0
-    assert db.get_last_proposal("restore_from_checkpoint", "evt_rb_priv")["outcome"] == "failed"
+    assert (
+        db.get_last_proposal("restore_from_checkpoint", "evt_rb_priv")["outcome"]
+        == "failed"
+    )
 
     conn = sqlite3.connect(str(db_path))
     try:
@@ -267,16 +297,21 @@ async def test_timed_out_proposal_escalates_never_executes(tmp_path):
     db.insert_action_proposal("inc_timeout", "restart_client", "high", old)
 
     p_jsonl, p_offset, p_runbooks = _patch_paths(str(tmp_path))
-    with p_jsonl, p_offset, p_runbooks, patch(
-        "agentic_node_ops.processor.execute_action"
-    ) as mock_execute:
+    with (
+        p_jsonl,
+        p_offset,
+        p_runbooks,
+        patch("agentic_node_ops.processor.execute_action") as mock_execute,
+    ):
         dispatcher = _mock_dispatcher(captured)
         count = await process_alerts_async(db=db, dispatcher=dispatcher)
 
     assert count == 0
     mock_execute.assert_not_called()
     # Third timeout reaches the >=2 threshold -> fatigue rule suppresses the latest
-    assert db.get_last_proposal("restart_client", "inc_timeout")["outcome"] == "suppressed"
+    assert (
+        db.get_last_proposal("restart_client", "inc_timeout")["outcome"] == "suppressed"
+    )
 
 
 @pytest.mark.asyncio
@@ -288,10 +323,17 @@ async def test_remediation_failure_does_not_reprocess_alert(tmp_path):
     captured = []
 
     p_jsonl, p_offset, p_runbooks = _patch_paths(str(tmp_path))
-    with p_jsonl, p_offset, p_runbooks, patch(
-        "agentic_node_ops.processor.run_diagnostics", return_value=_diag_results()
-    ), patch(
-        "agentic_node_ops.processor.propose_action", side_effect=RuntimeError("db gone")
+    with (
+        p_jsonl,
+        p_offset,
+        p_runbooks,
+        patch(
+            "agentic_node_ops.processor.run_diagnostics", return_value=_diag_results()
+        ),
+        patch(
+            "agentic_node_ops.processor.propose_action",
+            side_effect=RuntimeError("db gone"),
+        ),
     ):
         db = Database(db_path=str(tmp_path / "incidents.db"))
         dispatcher = _mock_dispatcher(captured)

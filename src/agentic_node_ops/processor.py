@@ -31,7 +31,9 @@ from .types import NotificationPayload, Severity
 
 log = logging.getLogger(__name__)
 
-PENDING_PROPOSAL_SCAN_WINDOW_SECONDS = 86400  # 24h: catch proposals nearing long approval timeouts
+PENDING_PROPOSAL_SCAN_WINDOW_SECONDS = (
+    86400  # 24h: catch proposals nearing long approval timeouts
+)
 
 ALERTS_JSONL_PATH = os.environ.get("ALERTS_JSONL_PATH", "/var/hermes/alerts.jsonl")
 ALERT_OFFSET_PATH = os.environ.get(
@@ -75,7 +77,9 @@ def _load_runbooks() -> list[Runbook]:
     """Load runbooks from RUNBOOKS_DIR; return [] (with a warning) if unusable."""
     directory = Path(RUNBOOKS_DIR)
     if not directory.is_dir():
-        log.warning("Runbooks directory %s not found; runbook matching disabled", directory)
+        log.warning(
+            "Runbooks directory %s not found; runbook matching disabled", directory
+        )
         return []
     try:
         return load_runbooks(directory)
@@ -171,7 +175,9 @@ def _execute_approved_proposal(
 
     try:
         time_to_resolve = int(
-            (datetime.now() - datetime.fromisoformat(proposal["proposed_at"])).total_seconds()
+            (
+                datetime.now() - datetime.fromisoformat(proposal["proposed_at"])
+            ).total_seconds()
         )
     except ValueError:
         time_to_resolve = None
