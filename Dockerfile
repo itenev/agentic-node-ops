@@ -23,6 +23,10 @@ RUN uv sync --frozen --no-dev
 
 # Ensure logs reach the container log driver immediately
 ENV PYTHONUNBUFFERED=1
+# Force UTF-8 for all Python I/O and default encodings (alert text contains
+# non-ASCII like em-dashes; PYTHONUTF8 makes the default encoding utf-8
+# regardless of the container locale)
+ENV PYTHONUTF8=1
 ENV ALERTS_JSONL_PATH=/var/hermes/alerts.jsonl
 ENV ALERT_OFFSET_PATH=/var/hermes/alerts.jsonl.offset
 ENV METRICS_PORT=8091

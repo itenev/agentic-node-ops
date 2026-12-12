@@ -7,6 +7,7 @@ Run:
     pytest tests/ -v
 """
 
+import httpx
 import pytest
 from unittest.mock import AsyncMock, MagicMock
 
@@ -19,7 +20,12 @@ from agentic_node_ops.types import (
     DISCORD_COLOR,
 )
 from agentic_node_ops.discord import DiscordNotifier, _truncate
-from agentic_node_ops.ntfy import _build_title, _build_message, _build_tags
+from agentic_node_ops.ntfy import (
+    NtfyNotifier,
+    _build_title,
+    _build_message,
+    _build_tags,
+)
 from agentic_node_ops.dispatcher import NotificationDispatcher
 
 
@@ -255,3 +261,54 @@ class TestDispatcher:
             NotificationDispatcher(
                 discord_webhook_url="https://discord.com/fake", ntfy_topic=""
             )
+
+    async def test_non_ascii_summary_dispatches_both_channels(self):
+        # Regression: the live run failed on the em-dash (U+2014) that the
+        # DIAGNOSTICS block appends to the summary. Both channels must fire.
+        dispatcher = self._make_dispatcher()
+        p = make_payload(severity=Severity.CRITICAL)
+        p.summary = (
+            "DIAGNOSTICS:\n"
+            "- client_crash: FAILED — Connection reset by peer (see Discord)"
+        )
+        results = await dispatcher.dispatch(p)
+        dispatcher._discord.send.assert_called_once()
+        dispatcher._ntfy.send.assert_called_once()
+        assert all(r.success for r in results)
+
+
+# ------------------------------------------------------------------ #
+# ntfy transport encoding (regression: UnicodeEncodeError on U+2014)   #
+# ------------------------------------------------------------------ #
+
+
+class TestNtfyTransportEncoding:
+    async def test_post_sends_utf8_body_and_charset_header(self, monkeypatch):
+        captured = {}
+
+        def handler(request: httpx.Request) -> httpx.Response:
+            captured["raw_headers"] = request.headers.raw
+            captured["body"] = request.content
+            return httpx.Response(200)
+
+        transport = httpx.MockTransport(handler)
+        async_client = httpx.AsyncClient
+        monkeypatch.setattr(
+            httpx, "AsyncClient", lambda *a, **kw: async_client(transport=transport)
+        )
+
+        notifier = NtfyNotifier(topic="test-topic")
+        p = make_payload(severity=Severity.CRITICAL, alert_type="client_crash")
+        # Non-ASCII on both paths that failed live: the title's em-dash
+        # (U+2014) and the summary's arrow/em-dash content.
+        p.summary = "Slot distance — 184 slots behind → attesting late"
+        result = await notifier.send(p)
+
+        assert result.success is True
+        body = captured["body"]
+        headers = dict(captured["raw_headers"])
+        assert body == _build_message(p).encode("utf-8")
+        assert headers[b"Content-Type"] == b"text/plain; charset=utf-8"
+        # Title must round-trip as raw UTF-8 bytes, not ascii-encoded text
+        assert headers[b"Title"] == _build_title(p).encode("utf-8")
+        assert "—".encode("utf-8") in headers[b"Title"]

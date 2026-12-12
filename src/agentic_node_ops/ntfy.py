@@ -73,10 +73,15 @@ class NtfyNotifier:
         tags = _build_tags(p)
         priority = NTFY_PRIORITY[p.severity]
 
+        # ntfy supports UTF-8 in headers. httpx encodes *str* header values
+        # with the ascii codec by default, which crashes on non-ASCII text
+        # (e.g. the em-dash in "TITLE — host"). Pass the values pre-encoded
+        # as UTF-8 bytes so httpx writes them verbatim.
         headers = {
-            "Title": title,
-            "Priority": priority,
-            "Tags": ",".join(tags),
+            "Title": title.encode("utf-8"),
+            "Priority": priority,  # fixed set of ASCII values
+            "Tags": ",".join(tags).encode("utf-8"),
+            "Content-Type": "text/plain; charset=utf-8",
         }
 
         # Phase 5: add action buttons so operator can approve from notification
@@ -90,7 +95,7 @@ class NtfyNotifier:
 
         kwargs: dict = {
             "headers": headers,
-            "content": message.encode(),
+            "content": message.encode("utf-8"),
             "timeout": self._timeout,
         }
         if self._auth:
