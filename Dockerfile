@@ -1,7 +1,15 @@
 # Dockerfile for Hermes Agent
+# Multi-stage: pull the docker CLI binary from the official docker:29-cli
+# image (client only, never the daemon) so the executor can reach the
+# filtered Docker API over DOCKER_HOST=tcp://hermes-docker-proxy:2376.
+FROM docker:29-cli AS docker-cli
+
 FROM python:3.12-slim
 
 WORKDIR /app
+
+# Install the docker client binary (no daemon, no plugins)
+COPY --from=docker-cli /usr/local/bin/docker /usr/local/bin/docker
 
 # Install uv for fast, reliable dependency resolution (pinned for reproducibility)
 COPY --from=ghcr.io/astral-sh/uv:0.5.25 /uv /bin/uv
