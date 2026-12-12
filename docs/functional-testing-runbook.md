@@ -70,7 +70,7 @@ docker compose exec -T hermes-agent python -c "import urllib.request; print(urll
 ### Scenario A: Basic Alert Processing & Notification (Tier 1)
 **Goal:** Verify alert ingestion, context assembly, and two-tier notification.
 
-1. **Trigger:** Manually fire a test alert directly to the webhook receiver (isolates the pipeline from Alertmanager configuration):
+1. **Trigger:** Manually fire a test alert directly to the webhook receiver (isolates the pipeline from Alertmanager configuration). The compose file publishes no host ports, so `localhost:8090` is only reachable from inside the Docker network (or after publishing a port) — e.g. run the curl from a container on the `ethd_default` network, or adapt it to the `docker compose exec -T webhook-receiver python -c "import urllib.request; ..."` probe pattern shown in §2.2:
    ```bash
    curl -X POST http://localhost:8090/webhook \
      -H "Content-Type: application/json" \
