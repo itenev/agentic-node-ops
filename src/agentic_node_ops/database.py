@@ -374,20 +374,42 @@ class Database:
             )
             conn.commit()
 
-    def get_pending_proposals(self, host: str, within_seconds: int = 300) -> list[dict]:
-        """Get pending (outcome IS NULL) proposals for a host within a time window."""
+    def get_pending_proposals(
+        self, host: Optional[str] = None, within_seconds: int = 300
+    ) -> list[dict]:
+        """Get pending (outcome IS NULL) proposals within a time window.
+
+        Pass a host to restrict to that host; pass None to scan all hosts
+        (used by the processor's proposal-scan pass each loop iteration).
+        """
+        query = """
+                SELECT ap.id, ap.incident_id, ap.action_id, ap.severity, ap.proposed_at, i.host
+                FROM action_proposals ap
+                JOIN incidents i ON ap.incident_id = i.id
+                WHERE ap.outcome IS NULL
+                  AND ap.proposed_at >= datetime('now', ?)
+                """
+        params: list = [f"-{within_seconds} seconds"]
+        if host is not None:
+            query += "  AND i.host = ?\n                "
+            params.append(host)
+        query += "ORDER BY ap.proposed_at ASC"
+
+        with self._get_connection() as conn:
+            cursor = conn.execute(query, params)
+            return [dict(row) for row in cursor.fetchall()]
+
+    def get_approved_proposals(self) -> list[dict]:
+        """Get proposals resolved as 'approved' that are awaiting execution."""
         with self._get_connection() as conn:
             cursor = conn.execute(
                 """
                 SELECT ap.id, ap.incident_id, ap.action_id, ap.severity, ap.proposed_at, i.host
                 FROM action_proposals ap
                 JOIN incidents i ON ap.incident_id = i.id
-                WHERE i.host = ?
-                  AND ap.outcome IS NULL
-                  AND ap.proposed_at >= datetime('now', ?)
+                WHERE ap.outcome = 'approved'
                 ORDER BY ap.proposed_at ASC
                 """,
-                (host, f"-{within_seconds} seconds"),
             )
             return [dict(row) for row in cursor.fetchall()]
 
@@ -405,3 +427,24 @@ class Database:
                 (outcome, resolved_at, proposal_id),
             )
             conn.commit()
+
+    def insert_runbook_outcome(
+        self,
+        runbook_id: str,
+        host: str,
+        action_taken: str,
+        outcome: str,
+        time_to_resolve: Optional[int] = None,
+    ) -> str:
+        """Record a runbook outcome row and return its ID."""
+        outcome_id = str(uuid.uuid4())
+        with self._get_connection() as conn:
+            conn.execute(
+                """
+                INSERT INTO runbook_outcomes (id, runbook_id, host, action_taken, outcome, time_to_resolve)
+                VALUES (?, ?, ?, ?, ?, ?)
+                """,
+                (outcome_id, runbook_id, host, action_taken, outcome, time_to_resolve),
+            )
+            conn.commit()
+        return outcome_id
